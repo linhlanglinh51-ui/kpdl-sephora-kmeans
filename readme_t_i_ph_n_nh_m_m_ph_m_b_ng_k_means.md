@@ -9,12 +9,13 @@
 ## 2. Danh sách các file trong dự án
 
 ### 2.1. Nhóm file SQL Server (Xây dựng kho dữ liệu `CosmeticsDW`)
+chạy lại ssms trên databse cũ, chạy theo thứ tự các file sql, chạy xong file 6 Nhấp chuột phải vào vùng kết quả $\rightarrow$ Save Results As... $\rightarrow$ lưu với tên product_consumption.csv (nên lưu cùng thư mục với file code Python của bạn).
+## tải 
+Cài đặt các thư viện cần thiết (nếu chưa có):
+Mở terminal / command prompt / VS Code terminal và chạy:
 
-* `01_Create_Database_Staging.sql`: Tạo database `CosmeticsDW` và bảng tạm `StagingSales`.
-* `02_Load_Staging.sql`: Nạp dữ liệu từ file CSV gốc `cosmetics_insights_dataset.csv` vào `StagingSales`.
-* `03_Create_Load_Dimensions.sql`: Tạo và nạp dữ liệu cho 6 bảng chiều (`DimDate`, `DimProduct`, `DimCustomer`, `DimGeography`, `DimChannel`, `DimSegment`).
-* `04_Create_Load_FactSales.sql`: Tạo và nạp dữ liệu cho bảng sự kiện `FactSales`.
-* `05_Create_View_ProductConsumption.sql`: Tạo View `dbo.vw_ProductConsumption` tổng hợp 3.576 sản phẩm kèm 6 đặc trưng tiêu dùng và kiểm tra đối chiếu số liệu.
+Bash
+pip install pandas numpy scikit-learn matplotlib pyodbc
 
 ### 2.2. Nhóm file Dữ liệu & Mã nguồn Python (Phân cụm K-Means)
 
