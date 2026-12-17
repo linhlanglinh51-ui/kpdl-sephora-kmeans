@@ -5,16 +5,46 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 from sklearn.preprocessing import StandardScaler
 
+pd.set_option("display.width", 220)
+pd.set_option("display.max_columns", None)
+
 # 1. Doc du lieu
+# File CSV KHONG co dong tieu de, nen dat ten cot thu cong
+# (thu tu cot phai khop voi cau SELECT trong SSMS).
+col_names = [
+    'Product_Name',
+    'Representative_Brand',
+    'Cosmetics_Category',
+    'Order_Line_Count',
+    'Total_Quantity',
+    'Total_Revenue_USD',
+    'Total_Net_Sales_USD',
+    'Total_Profit',
+    'Avg_Price_USD',
+    'Avg_Discount',
+]
+
+CSV_PATH = 'product_consumption.csv'
 df = None
 for enc in ['utf-8-sig', 'cp1252', 'latin1', 'utf-16']:
   try:
-    df = pd.read_csv('product_consumption.csv', encoding=enc)
+    # Doc thu dong dau de biet file co tieu de hay khong
+    first_row = pd.read_csv(CSV_PATH, encoding=enc, header=None, nrows=1)
+    has_header = pd.isna(pd.to_numeric(first_row.iloc[0, 3], errors='coerce'))
+
+    df = pd.read_csv(
+        CSV_PATH,
+        encoding=enc,
+        header=None,
+        names=col_names,
+        skiprows=1 if has_header else 0,
+    )
     break
-  except UnicodeDecodeError:
+  except UnicodeError:
     continue
 
-df.columns = df.columns.str.strip()
+if df is None:
+  raise ValueError('Khong doc duoc file CSV. Hay kiem tra lai file xuat tu SSMS.')
 
 features = [
     'Order_Line_Count',
@@ -24,6 +54,8 @@ features = [
     'Avg_Price_USD',
     'Avg_Discount',
 ]
+df[features] = df[features].apply(pd.to_numeric, errors='coerce')
+print('Kich thuoc du lieu:', df.shape)
 
 # 2. Tien xu ly & chuan hoa
 X_proc = df[features].copy()
@@ -32,26 +64,41 @@ for col in ['Order_Line_Count', 'Total_Quantity', 'Total_Revenue_USD']:
 
 X_scaled = StandardScaler().fit_transform(X_proc)
 
-cluster_names_map = {
-    3: {
-        0: 'High-Volume Mass Market',
-        1: 'High-Value Core Revenue',
-        2: 'Low-Consumption Slow Movers',
-    },
-    4: {
-        0: 'Low-Consumption High-Discount',
-        1: 'Low-Consumption Low-Discount',
-        2: 'High-Volume Mass Market',
-        3: 'High-Value Core Revenue',
-    },
-    5: {
-        0: 'High-Volume Mass Market',
-        1: 'Low-Consumption High-Discount',
-        2: 'Premium Niche Low-Frequency',
-        3: 'Low-Consumption Low-Discount',
-        4: 'Super-Star High-Value',
-    },
-}
+
+# 2b. Dat ten cum TU DONG theo dac diem cua cum.
+# Chi so cum (0, 1, 2...) do KMeans tu danh so va co the doi giua cac lan chay
+# hoac giua cac phien ban sklearn, nen KHONG nen gan ten co dinh theo chi so.
+def name_clusters(means: pd.DataFrame, k: int) -> dict:
+  """Tra ve dict {chi_so_cum: ten_cum} dua tren gia tri trung binh cua cum."""
+  remaining = set(means.index)
+  names = {}
+
+  def pick(metric, label, highest=True):
+    pool = means.loc[sorted(remaining), metric]
+    idx = pool.idxmax() if highest else pool.idxmin()
+    names[idx] = label
+    remaining.discard(idx)
+
+  if k == 3:
+    pick('Total_Revenue_USD', 'High-Value Core Revenue')
+    pick('Total_Quantity', 'High-Volume Mass Market')
+    pick('Total_Quantity', 'Low-Consumption Slow Movers')
+  elif k == 4:
+    pick('Total_Revenue_USD', 'High-Value Core Revenue')
+    pick('Total_Quantity', 'High-Volume Mass Market')
+    pick('Avg_Discount', 'Low-Consumption High-Discount')
+    pick('Avg_Discount', 'Low-Consumption Low-Discount')
+  elif k == 5:
+    pick('Total_Revenue_USD', 'Super-Star High-Value')
+    pick('Total_Quantity', 'High-Volume Mass Market')
+    pick('Avg_Price_USD', 'Premium Niche Low-Frequency')
+    pick('Avg_Discount', 'Low-Consumption High-Discount')
+    pick('Avg_Discount', 'Low-Consumption Low-Discount')
+  else:
+    for i in sorted(remaining):
+      names[i] = f'Cluster {i}'
+  return names
+
 
 # 3. Chay K = 3, 4, 5, xuat CSV + bieu do + bang tong hop
 for k in [3, 4, 5]:
@@ -61,7 +108,10 @@ for k in [3, 4, 5]:
 
   out_df = df.copy()
   out_df['Cluster'] = labels
-  out_df['Cluster_Name'] = out_df['Cluster'].map(cluster_names_map[k])
+
+  cluster_means = out_df.groupby('Cluster')[features].mean()
+  cluster_names = name_clusters(cluster_means, k)
+  out_df['Cluster_Name'] = out_df['Cluster'].map(cluster_names)
 
   csv_name = f'product_consumption_k{k}.csv'
   out_df.to_csv(csv_name, index=False, encoding='utf-8-sig')

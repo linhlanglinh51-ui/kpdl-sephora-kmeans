@@ -8,15 +8,42 @@ from sklearn.preprocessing import StandardScaler
 # ==========================================
 # BƯỚC 2.1 & 2.2: ĐỌC DỮ LIỆU & KIỂM TRA ĐẶC TRƯNG
 # ==========================================
+# File CSV xuất từ SSMS KHÔNG có dòng tiêu đề, nên đặt tên cột thủ công.
+# Thứ tự cột phải khớp với câu SELECT trong SSMS.
+col_names = [
+    "Product_Name",
+    "Representative_Brand",
+    "Cosmetics_Category",
+    "Order_Line_Count",
+    "Total_Quantity",
+    "Total_Revenue_USD",
+    "Total_Net_Sales_USD",
+    "Total_Profit",
+    "Avg_Price_USD",
+    "Avg_Discount",
+]
+
+CSV_PATH = "product_consumption.csv"
 encodings_to_try = ["utf-8-sig", "cp1252", "latin1", "utf-16"]
 df = None
 
 for enc in encodings_to_try:
   try:
-    df = pd.read_csv("product_consumption.csv", encoding=enc)
+    # Đọc thử dòng đầu để biết file có tiêu đề hay không
+    first_row = pd.read_csv(CSV_PATH, encoding=enc, header=None, nrows=1)
+    has_header = pd.isna(pd.to_numeric(first_row.iloc[0, 3], errors="coerce"))
+
+    df = pd.read_csv(
+        CSV_PATH,
+        encoding=enc,
+        header=None,
+        names=col_names,
+        skiprows=1 if has_header else 0,
+    )
     print(f"Đọc file thành công với encoding: {enc}")
+    print("File có dòng tiêu đề:", "Có (đã bỏ qua)" if has_header else "Không")
     break
-  except UnicodeDecodeError:
+  except UnicodeError:
     continue
 
 if df is None:
@@ -24,8 +51,6 @@ if df is None:
       "Không đọc được file CSV bằng các encoding phổ biến. Hãy kiểm tra lại"
       " file khi xuất từ SSMS."
   )
-
-df.columns = df.columns.str.strip()
 
 features = [
     "Order_Line_Count",
@@ -35,6 +60,10 @@ features = [
     "Avg_Price_USD",
     "Avg_Discount",
 ]
+
+# Ép kiểu số cho các cột đặc trưng
+numeric_cols = features + ["Total_Net_Sales_USD"]
+df[numeric_cols] = df[numeric_cols].apply(pd.to_numeric, errors="coerce")
 
 print("\nKích thước dữ liệu (số dòng, số cột):", df.shape)
 print("\nKiểm tra NULL:")
