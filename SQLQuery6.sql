@@ -1,0 +1,1 @@
+SELECT * FROM dbo.vw_ProductConsumption ORDER BY Total_Revenue_USD DESC;
